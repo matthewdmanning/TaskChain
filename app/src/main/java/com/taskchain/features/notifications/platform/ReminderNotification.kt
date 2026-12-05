@@ -11,6 +11,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.taskchain.R
+import com.taskchain.features.notifications.domain.ActiveNotificationSnapshot
+import com.taskchain.features.notifications.domain.ReminderNotificationPolicy
 
 /** Owns routine-reminder shade content; recurrence and button behavior are injected by root wiring. */
 class ReminderNotification(context: Context) {
@@ -25,6 +27,9 @@ class ReminderNotification(context: Context) {
         val displayTitle = title
             ?.takeIf(String::isNotBlank)
             ?: appContext.getString(R.string.reminder_default_title)
+        if (!ReminderNotificationPolicy.shouldNotify(activeNotifications(), requestCode, displayTitle)) {
+            return true
+        }
         val snoozeMinutes = appContext.resources.getInteger(R.integer.reminder_snooze_minutes)
         // Stays in the shade, with the launcher dot, until the user dismisses, snoozes, or starts the routine.
         val notification = NotificationCompat.Builder(appContext, REMINDER_CHANNEL_ID)
@@ -33,6 +38,7 @@ class ReminderNotification(context: Context) {
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setSilent(true)
@@ -54,6 +60,19 @@ class ReminderNotification(context: Context) {
     /** Removes a delivered reminder when answered by a button or by starting its routine. */
     fun cancel(requestCode: Int) {
         NotificationManagerCompat.from(appContext).cancel(requestCode)
+    }
+
+    /** Reads currently active notifications so repeated reminders do not re-post an identical banner. */
+    private fun activeNotifications(): List<ActiveNotificationSnapshot> {
+        val manager = appContext.getSystemService(NotificationManager::class.java) ?: return emptyList()
+        return runCatching {
+            manager.activeNotifications.map { active ->
+                ActiveNotificationSnapshot(
+                    id = active.id,
+                    title = active.notification.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString(),
+                )
+            }
+        }.getOrDefault(emptyList())
     }
 
     /** Use this function before posting reminders on Android 8 or newer. */
