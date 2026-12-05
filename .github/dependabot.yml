@@ -16,6 +16,20 @@ updates:
       interval: weekly
     commit-message:
       prefix: chore
+    ignore:
+      # Keep toolchain and shared AndroidX/Kotlinx versions aligned with feral-spotter
+      - dependency-name: "gradle-wrapper"
+      - dependency-name: "com.android.application"
+      - dependency-name: "com.android.library"
+      - dependency-name: "org.jetbrains.kotlin.*"
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-*"
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-*"
+      - dependency-name: "androidx.core:core-ktx"
+      - dependency-name: "androidx.activity:activity-compose"
+      - dependency-name: "androidx.lifecycle:*"
+      - dependency-name: "androidx.compose:compose-bom"
+      - dependency-name: "androidx.navigation:navigation-compose"
+      - dependency-name: "androidx.datastore:datastore-preferences"
     groups:
       androidx:
         patterns:
