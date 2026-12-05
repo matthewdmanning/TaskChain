@@ -1,6 +1,7 @@
 package com.taskchain.core.designsystem
 
 import com.taskchain.core.model.UserPreferences
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
