@@ -11,6 +11,13 @@
     <string name="authoring_duration_compact">%1$02d:%2$02d</string>
     <string name="authoring_duration_minutes">Minutes</string>
     <string name="authoring_duration_seconds">Seconds</string>
+    <string name="authoring_duration_subtask_summary">%1$02d:%2$02d (Sum of %3$d subtasks)</string>
+    <string name="authoring_duration_no_timer">No timer (manual advance)</string>
+    <string name="authoring_duration_apply">Set</string>
+    <string name="authoring_duration_clear">No Timer</string>
+    <string name="authoring_duration_presets">Presets</string>
+    <string name="authoring_duration_status_timed">TIMED</string>
+    <string name="authoring_duration_status_untimed">MANUAL</string>
     <string name="authoring_sound">Sound</string>
     <string name="authoring_vibrate">Vibrate</string>
     <string name="authoring_remind_every">Remind Every</string>
@@ -53,4 +60,6 @@
     <string name="authoring_repeating">Repeating</string>
     <string name="authoring_frequency_custom">Custom</string>
     <string name="authoring_task_sound">Task sound</string>
+    <string name="authoring_time_hours">Hours</string>
+    <string name="authoring_schedule_time_title">Repeating Time</string>
 </resources>

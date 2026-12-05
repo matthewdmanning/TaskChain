@@ -95,7 +95,6 @@ import com.taskchain.core.designsystem.TaskChainDesignSystem
 import com.taskchain.core.designsystem.Spacing
 import com.example.cyberpunkandroid.components.CyberButtonSize
 import com.example.cyberpunkandroid.components.CyberButtonStyle
-import com.example.cyberpunkandroid.components.CyberCard
 import com.taskchain.core.designsystem.TaskCard
 import com.example.cyberpunkandroid.icons.CyberIcon
 import com.example.cyberpunkandroid.icons.CyberIcons
@@ -116,7 +115,6 @@ import com.taskchain.core.designsystem.CyberButton
 import com.taskchain.core.ui.LabeledSwitchRow
 import com.taskchain.core.designsystem.OutlinedButton
 import com.taskchain.core.designsystem.TextButton
-import com.taskchain.core.ui.SECONDS_PER_MINUTE
 import com.taskchain.core.ui.SoundPickerRow
 
 @Composable
@@ -135,6 +133,7 @@ internal fun RoutineBuilderRoute(
     val context = LocalContext.current
     val addTaskDescription = stringResource(R.string.add_task)
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
+    var editingDurationTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     LaunchedEffect(state.savedRoutineId) { if (state.savedRoutineId != null) onSaved() }
     // After a failed save, scroll to the section that the ViewModel chose to reveal.
@@ -365,51 +364,19 @@ internal fun RoutineBuilderRoute(
                     if (BuilderValidationError.TASK_NAME_REQUIRED in state.validationErrors && state.editingTaskIndex == index) {
                         BuilderErrorText(stringResource(R.string.validation_task_name_required))
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.small),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val seconds = task.durationSeconds ?: 0L
-                        val duration = routineDurationParts(seconds)
-                        CyberButton(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = TaskChainDesignSystem.Sizes.touchTarget),
-                            enabled = task.subtasks.isEmpty(),
-                            onClick = {
-                                val pickerSeconds = task.timerSeconds ?: DEFAULT_TASK_TIMER_SECONDS
-                                val currentMinutes = (pickerSeconds / SECONDS_PER_MINUTE)
-                                    .coerceIn(0L, Int.MAX_VALUE.toLong())
-                                    .toInt()
-                                val minutesPicker = NumberPicker(context).apply {
-                                    minValue = 0
-                                    maxValue = maxOf(TASK_TIMER_MAX_MINUTES, currentMinutes)
-                                    value = currentMinutes
-                                }
-                                val secondsPicker = NumberPicker(context).apply {
-                                    minValue = 0
-                                    maxValue = (SECONDS_PER_MINUTE - 1).toInt()
-                                    value = (pickerSeconds % SECONDS_PER_MINUTE).toInt()
-                                }
-                                val pickers = android.widget.LinearLayout(context).apply {
-                                    orientation = android.widget.LinearLayout.HORIZONTAL
-                                    addView(minutesPicker)
-                                    addView(secondsPicker)
-                                }
-                                android.app.AlertDialog.Builder(context)
-                                    .setTitle(R.string.authoring_duration)
-                                    .setView(pickers)
-                                    .setNegativeButton(android.R.string.cancel, null)
-                                    .setPositiveButton(android.R.string.ok) { _, _ ->
-                                        viewModel.setTaskTimer(task.id, taskTimerFromPicker(minutesPicker.value, secondsPicker.value))
-                                    }
-                                    .show()
-                            },
-                            style = CyberButtonStyle.Outline,
-                            size = CyberButtonSize.Small,
-                        ) {
-                            Text(stringResource(R.string.authoring_duration_value, duration.first, duration.second))
-                        }
-                    }
+                    TaskDurationSelector(
+                        durationSeconds = task.durationSeconds,
+                        hasSubtasks = task.subtasks.isNotEmpty(),
+                        subtaskCount = task.subtasks.size,
+                        onOpenPicker = { editingDurationTaskId = task.id.value },
+                        onToggleTimed = {
+                            if (task.timerSeconds != null && task.timerSeconds > 0L) {
+                                viewModel.setTaskTimer(task.id, null)
+                            } else {
+                                viewModel.setTaskTimer(task.id, DEFAULT_TASK_TIMER_SECONDS)
+                            }
+                        },
+                    )
                     SoundPickerRow(
                         label = stringResource(R.string.authoring_task_sound),
                         uri = task.soundUri,
@@ -435,12 +402,22 @@ internal fun RoutineBuilderRoute(
                         BuilderErrorText(stringResource(R.string.subtask_id_duplicated))
                     }
                     CyberButton(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = TaskChainDesignSystem.Sizes.touchTarget),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = TaskChainDesignSystem.Sizes.touchTarget)
+                            .border(
+                                TaskChainDesignSystem.Strokes.hairline,
+                                TaskChainDesignSystem.Colors.danger.copy(alpha = 0.8f),
+                                TaskChainDesignSystem.Shapes.panel,
+                            ),
                         onClick = { viewModel.removeTask(task.id) },
-                        style = CyberButtonStyle.Outline,
+                        style = CyberButtonStyle.Ghost,
                         size = CyberButtonSize.Small,
                     ) {
-                        Text(stringResource(R.string.remove_task))
+                        Text(
+                            text = stringResource(R.string.remove_task),
+                            color = TaskChainDesignSystem.Colors.danger,
+                        )
                     }
                 }
                 }
@@ -527,6 +504,22 @@ internal fun RoutineBuilderRoute(
             },
         )
     }
+
+    editingDurationTaskId?.let { taskIdString ->
+        val task = state.tasks.firstOrNull { it.id.value == taskIdString }
+        if (task != null) {
+            RoutineDurationPickerDialog(
+                initialSeconds = task.timerSeconds,
+                onDismiss = { editingDurationTaskId = null },
+                onConfirm = { timerSeconds ->
+                    viewModel.setTaskTimer(task.id, timerSeconds)
+                    editingDurationTaskId = null
+                },
+            )
+        } else {
+            editingDurationTaskId = null
+        }
+    }
 }
 
 /** Use this function to edit the optional local recurrence attached to a routine draft. */
@@ -566,16 +559,27 @@ private fun ScheduleEditor(state: BuilderState, viewModel: RoutineBuilderViewMod
                     BuilderErrorText(stringResource(R.string.validation_selected_day_required))
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                TextButton(onClick = { showTimePicker(context, state.scheduleHour, state.scheduleMinute, viewModel::setScheduleTime) }) {
-                    Text(
-                        text = formatScheduleTime(context, state.scheduleHour, state.scheduleMinute),
-                        style = TaskChainDesignSystem.TextStyles.display,
-                    )
-                }
+            var showScheduleTimePicker by rememberSaveable { mutableStateOf(false) }
+
+            ScheduleTimeSelector(
+                hour = state.scheduleHour,
+                minute = state.scheduleMinute,
+                onOpenPicker = { showScheduleTimePicker = true },
+                onToggleAmPm = {
+                    viewModel.setScheduleTime((state.scheduleHour + 12) % 24, state.scheduleMinute)
+                },
+            )
+
+            if (showScheduleTimePicker) {
+                RoutineScheduleTimePickerDialog(
+                    initialHour = state.scheduleHour,
+                    initialMinute = state.scheduleMinute,
+                    onDismiss = { showScheduleTimePicker = false },
+                    onConfirm = { hour, minute ->
+                        viewModel.setScheduleTime(hour, minute)
+                        showScheduleTimePicker = false
+                    },
+                )
             }
             LabeledSwitchRow(
                 label = stringResource(R.string.authoring_remind_every),
@@ -641,17 +645,6 @@ private fun formatDateTime(context: android.content.Context, epochMillis: Long):
     return "${DateFormat.getDateFormat(context).format(date)} ${DateFormat.getTimeFormat(context).format(date)}"
 }
 
-/** Use this function to format a recurring schedule time with the device 12/24-hour preference. */
-private fun formatScheduleTime(context: android.content.Context, hour: Int, minute: Int): String {
-    val calendar = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, hour)
-        set(Calendar.MINUTE, minute)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    return DateFormat.getTimeFormat(context).format(calendar.time)
-}
-
 /** Use this function to map recurrence values to localized schedule labels. */
 @Composable
 private fun frequencyLabel(frequency: ScheduleFrequency): String = stringResource(
@@ -685,18 +678,6 @@ private fun showDateTimePicker(context: android.content.Context, onSelected: (Lo
             onSelected(Calendar.getInstance().apply { set(year, month, day, hour, minute, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis)
         }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), DateFormat.is24HourFormat(context)).show()
     }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
-}
-
-/** Use this function when a schedule needs a native Android scrolling time selection. */
-private fun showTimePicker(context: android.content.Context, hour: Int, minute: Int, onSelected: (Int, Int) -> Unit) {
-    TimePickerDialog(
-        context,
-        android.R.style.Theme_Holo_Light_Dialog_NoActionBar,
-        { _, selectedHour, selectedMinute -> onSelected(selectedHour, selectedMinute) },
-        hour,
-        minute,
-        DateFormat.is24HourFormat(context),
-    ).show()
 }
 
 /** Use this function to bind the persisted run state to the stateless runner screen. */
