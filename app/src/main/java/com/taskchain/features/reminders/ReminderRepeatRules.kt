@@ -52,12 +52,52 @@ internal fun completedRoutineSinceCycle(
 }
 
 /**
+ * Checks whether a delivered reminder should be suppressed without posting a notification or playing feedback.
+ * Suppresses delivery while the routine has an active run, or when repeats are enabled and the routine or task
+ * already completed during the current cycle.
+ */
+internal fun shouldSuppressReminderDelivery(
+    routineId: String,
+    taskId: String?,
+    repeatMinutes: Int,
+    cycleStartEpochMillis: Long,
+    activeRun: RoutineRun?,
+    history: List<CompletionEvent>,
+): Boolean {
+    if (activeRun?.status == RunStatus.ACTIVE && activeRun.routineId.value == routineId) {
+        return true
+    }
+    if (repeatMinutes <= 0) return false
+    return if (taskId != null) {
+        completedSinceCycle(routineId, taskId, cycleStartEpochMillis, activeRun, history)
+    } else {
+        completedRoutineSinceCycle(routineId, cycleStartEpochMillis, activeRun, history)
+    }
+}
+
+/**
  * Rearm policy for a delivered routine reminder: repeats inside the repeat window, then the next regular occurrence.
  * Use it from reminder delivery and Snooze/Dismiss handling; it depends only on [NextTriggerCalculator].
  */
 internal object ReminderDelivery {
     /** Repeats stop this long after the scheduled time; the next regular occurrence resumes after that. */
     const val REPEAT_WINDOW_MILLIS = 2 * 60 * 60 * 1000L
+
+    /** Maximum early-alarm tolerance clamped to the cycle start so rearming never replays the same occurrence. */
+    const val EARLY_DELIVERY_TOLERANCE_MILLIS = 60_000L
+
+    /**
+     * Clamps a slightly early alarm delivery up to [cycleStartEpochMillis] so rearming advances past the trigger
+     * instead of re-scheduling the exact occurrence that just fired.
+     */
+    fun effectiveDeliveryTime(nowEpochMillis: Long, cycleStartEpochMillis: Long?): Long {
+        val cycleStart = cycleStartEpochMillis?.takeIf { it > 0L } ?: return nowEpochMillis
+        return if (nowEpochMillis < cycleStart && cycleStart - nowEpochMillis <= EARLY_DELIVERY_TOLERANCE_MILLIS) {
+            cycleStart
+        } else {
+            nowEpochMillis
+        }
+    }
 
     /**
      * Computes a delivery rearm request from a delivered request.

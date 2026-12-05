@@ -34,22 +34,29 @@ class AndroidReminderScheduler(
     private val appContext = context.applicationContext
     private val alarmManager = appContext.getSystemService(AlarmManager::class.java)
 
-    /** Use this function when a domain reminder should become an Android alarm. */
+    /** Use this function when a domain reminder should become an Android alarm, clearing any pending snooze. */
     override fun schedule(request: ReminderRequest) {
+        cancelAlarm(request.requestCode, ACTION_SNOOZED_DELIVERY)
         setAlarm(alarmManager, request.triggerAtEpochMillis, pendingIntent(request))
     }
 
     /** Use this function when a domain reminder should no longer fire. */
     override fun cancel(requestCode: Int) {
         listOf(null, ACTION_SNOOZED_DELIVERY).forEach { action ->
-            val existing = PendingIntent.getBroadcast(
-                appContext,
-                requestCode,
-                intents.reminderDelivery().setAction(action),
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-            )
-            if (existing != null) alarmManager.cancel(existing)
+            cancelAlarm(requestCode, action)
         }
+    }
+
+    /** Cancels one scheduled alarm and its registered PendingIntent token for the given request code and action. */
+    private fun cancelAlarm(requestCode: Int, action: String?) {
+        val existing = PendingIntent.getBroadcast(
+            appContext,
+            requestCode,
+            intents.reminderDelivery().setAction(action),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return
+        alarmManager.cancel(existing)
+        existing.cancel()
     }
 
     /** Use this function when a delivered reminder notification should leave the notification shade. */
@@ -119,20 +126,17 @@ class ReminderHandlers(
 
     /** Use this function when Android delivers a scheduled local routine alarm. */
     suspend fun deliver(intent: Intent) {
+        val routineId = intent.getStringExtra(AndroidReminderScheduler.EXTRA_ROUTINE_ID).orEmpty()
         val taskId = intent.getStringExtra(AndroidReminderScheduler.EXTRA_TASK_ID)
         val repeatMinutes = intent.getIntExtra(AndroidReminderScheduler.EXTRA_REMIND_EVERY_MINUTES, 0)
-        val completed = if (repeatMinutes > 0) runCatching {
-            val routineId = intent.getStringExtra(AndroidReminderScheduler.EXTRA_ROUTINE_ID).orEmpty()
-            val cycleStartEpochMillis = intent.getLongExtra(AndroidReminderScheduler.EXTRA_CYCLE_START, 0L)
-            val active = activeRun.observeActive().first()
-            val history = completions.observeAll().first()
-            if (taskId != null) {
-                completedSinceCycle(routineId, taskId, cycleStartEpochMillis, active, history)
-            } else {
-                completedRoutineSinceCycle(routineId, cycleStartEpochMillis, active, history)
-            }
-        }.getOrDefault(false) else false
-        if (completed) {
+        val cycleStartEpochMillis = intent.getLongExtra(AndroidReminderScheduler.EXTRA_CYCLE_START, 0L)
+        val active = runCatching { activeRun.observeActive().first() }.getOrNull()
+        val history = if (repeatMinutes > 0) {
+            runCatching { completions.observeAll().first() }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        if (shouldSuppressReminderDelivery(routineId, taskId, repeatMinutes, cycleStartEpochMillis, active, history)) {
             rearmReminder(intent, repeatNow = false)
             return
         }
@@ -196,21 +200,22 @@ class ReminderHandlers(
             daysOfWeek = intent.getIntArrayExtra(AndroidReminderScheduler.EXTRA_DAYS_OF_WEEK)?.toSet() ?: emptySet(),
             oneTimeEpochMillis = intent.getLongExtra(AndroidReminderScheduler.EXTRA_ONCE_EPOCH_MILLIS, 0L).takeIf { it != 0L },
         )
-        val now = System.currentTimeMillis()
+        val cycleStart = intent.getLongExtra(AndroidReminderScheduler.EXTRA_CYCLE_START, 0L).takeIf { it > 0 }
+        val effectiveNow = ReminderDelivery.effectiveDeliveryTime(System.currentTimeMillis(), cycleStart)
         val next = ReminderDelivery.afterDelivery(
             ReminderRequest(
                 requestCode = intent.getIntExtra(AndroidReminderScheduler.EXTRA_REQUEST_CODE, 0),
                 routineId = intent.getStringExtra(AndroidReminderScheduler.EXTRA_ROUTINE_ID).orEmpty(),
                 title = intent.getStringExtra(AndroidReminderScheduler.EXTRA_TITLE).orEmpty(),
-                triggerAtEpochMillis = now,
+                triggerAtEpochMillis = effectiveNow,
                 schedule = rule,
                 taskId = intent.getStringExtra(AndroidReminderScheduler.EXTRA_TASK_ID),
                 remindEveryMinutes = minutes,
-                cycleStartEpochMillis = intent.getLongExtra(AndroidReminderScheduler.EXTRA_CYCLE_START, 0L).takeIf { it > 0 },
+                cycleStartEpochMillis = cycleStart,
                 soundEnabled = intent.getBooleanExtra(AndroidReminderScheduler.EXTRA_SOUND_ENABLED, true),
                 vibrateEnabled = intent.getBooleanExtra(AndroidReminderScheduler.EXTRA_VIBRATE_ENABLED, true),
             ),
-            now,
+            effectiveNow,
             repeatNow,
         ) ?: return false
         reminders.schedule(next)

@@ -2654,3 +2654,38 @@ Dependencies: `CyberModal`, `CyberButton`, `CyberNumberPicker`, `AmPmSwitchIcon`
 Tests 12/24-hour roundtrip conversions and boundary cases for repeating schedule time picking.
 Inputs: none.
 Dependencies: `ScheduleTimeConverter`.
+
+## `ActiveNotificationSnapshot` — app/src/main/java/com/taskchain/features/notifications/domain/ReminderNotificationPolicy.kt
+Snapshot of a reminder notification currently present in the Android shade.
+Inputs: `id: Int`, `title: String?`.
+Dependencies: none.
+
+## `ReminderNotificationPolicy` — app/src/main/java/com/taskchain/features/notifications/domain/ReminderNotificationPolicy.kt
+Decides whether a delivered routine reminder should post a notification or keep the active one in place.
+Inputs: none.
+Dependencies: `ActiveNotificationSnapshot`.
+
+## `shouldNotify` — app/src/main/java/com/taskchain/features/notifications/domain/ReminderNotificationPolicy.kt
+Use this function before calling `NotificationManagerCompat.notify` for a reminder delivery so repeated deliveries for an already-visible reminder do not re-trigger a heads-up banner.
+Inputs: `activeNotifications: List<ActiveNotificationSnapshot>`, `requestCode: Int`, `displayTitle: String`.
+Dependencies: `ActiveNotificationSnapshot`.
+
+## `ReminderNotificationPolicyTest` — app/src/test/java/com/taskchain/features/notifications/domain/ReminderNotificationPolicyTest.kt
+Guards reminder deduplication so repeated deliveries for an active notification do not re-trigger banners while allowing title updates.
+Inputs: none.
+Dependencies: `ActiveNotificationSnapshot`, `ReminderNotificationPolicy`.
+
+## `shouldSuppressReminderDelivery` — app/src/main/java/com/taskchain/features/reminders/ReminderRepeatRules.kt
+Use this function before showing a delivered reminder to suppress alerts while the routine has an active run or when repeats are enabled and the routine or task already completed in the current cycle.
+Inputs: `routineId: String`, `taskId: String?`, `repeatMinutes: Int`, `cycleStartEpochMillis: Long`, `activeRun: RoutineRun?`, `history: List<CompletionEvent>`.
+Dependencies: `CompletionEvent`, `RoutineRun`, `RunStatus`, `completedRoutineSinceCycle`, `completedSinceCycle`.
+
+## `EARLY_DELIVERY_TOLERANCE_MILLIS` — app/src/main/java/com/taskchain/features/reminders/ReminderRepeatRules.kt
+Maximum early-alarm tolerance clamped to the cycle start so rearming never replays the same occurrence.
+Inputs: none.
+Dependencies: none.
+
+## `effectiveDeliveryTime` — app/src/main/java/com/taskchain/features/reminders/ReminderRepeatRules.kt
+Use this function when rearming a delivered alarm so slightly early deliveries advance past the current cycle start instead of rescheduling the same occurrence.
+Inputs: `nowEpochMillis: Long`, `cycleStartEpochMillis: Long?`.
+Dependencies: `EARLY_DELIVERY_TOLERANCE_MILLIS`.

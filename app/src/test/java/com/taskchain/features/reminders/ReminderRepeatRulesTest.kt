@@ -14,6 +14,7 @@ import com.taskchain.core.model.ScheduleRule
 import com.taskchain.core.schedule.NextTriggerCalculator
 import com.taskchain.core.schedule.ReminderRequest
 import java.util.Calendar
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,7 +27,7 @@ class ReminderRepeatRulesTest {
     /** Verifies repeats stop after the repeat window and resume at the next regular occurrence. */
     @Test
     fun repeatsStopAfterWindowAndResumeNextDay() {
-        val zone = java.util.TimeZone.getDefault()
+        val zone = TimeZone.getDefault()
         val rule = ScheduleRule(ScheduleFrequency.DAILY, 9, 0)
         val cycleStart = NextTriggerCalculator.nextTriggerEpochMillis(rule, 0, zone)!!
         val request = ReminderRequest(
@@ -177,5 +178,80 @@ class ReminderRepeatRulesTest {
 
         assertTrue(completedRoutineSinceCycle("routine", 20, completed, emptyList()))
         assertFalse(completedRoutineSinceCycle("routine", 35, completed, emptyList()))
+    }
+
+    /** Verifies reminders are suppressed while that routine is actively running and follow cycle completion for repeats. */
+    @Test
+    fun shouldSuppressReminderDeliveryChecksActiveRunAndCycleCompletion() {
+        val activeForRoutine = RoutineRun(
+            id = RoutineRunId("run"),
+            routineId = RoutineId("routine"),
+            routineTitle = "Morning",
+            tasks = emptyList(),
+            currentTaskIndex = 0,
+            startedAtEpochMillis = 10,
+            status = RunStatus.ACTIVE,
+        )
+        val completedEvent = CompletionEvent(
+            runId = RoutineRunId("done"),
+            routineId = RoutineId("routine"),
+            routineTitle = "Morning",
+            startedAtEpochMillis = 10,
+            endedAtEpochMillis = 25,
+            status = RunStatus.COMPLETED,
+            tasks = emptyList(),
+        )
+
+        assertTrue(shouldSuppressReminderDelivery("routine", null, 0, 20, activeForRoutine, emptyList()))
+        assertFalse(shouldSuppressReminderDelivery("other", null, 0, 20, activeForRoutine, emptyList()))
+        assertFalse(
+            shouldSuppressReminderDelivery(
+                "routine",
+                null,
+                0,
+                20,
+                activeForRoutine.copy(status = RunStatus.ABORTED),
+                listOf(completedEvent),
+            ),
+        )
+        assertTrue(shouldSuppressReminderDelivery("routine", null, 15, 20, null, listOf(completedEvent)))
+        assertFalse(shouldSuppressReminderDelivery("routine", null, 15, 30, null, listOf(completedEvent)))
+    }
+
+    /** Verifies slightly early alarm deliveries clamp up to cycle start so rearming advances instead of repeating. */
+    @Test
+    fun effectiveDeliveryTimeClampsEarlyDeliveryInsideTolerance() {
+        val zone = TimeZone.getDefault()
+        val rule = ScheduleRule(ScheduleFrequency.DAILY, 9, 0)
+        val cycleStart = NextTriggerCalculator.nextTriggerEpochMillis(rule, 0, zone)!!
+        val request = ReminderRequest(
+            requestCode = 7,
+            routineId = "routine",
+            title = "Morning",
+            triggerAtEpochMillis = cycleStart,
+            schedule = rule,
+            remindEveryMinutes = 15,
+            cycleStartEpochMillis = cycleStart,
+        )
+
+        assertEquals(cycleStart, ReminderDelivery.effectiveDeliveryTime(cycleStart - 5_000L, cycleStart))
+        assertEquals(
+            cycleStart,
+            ReminderDelivery.effectiveDeliveryTime(
+                cycleStart - ReminderDelivery.EARLY_DELIVERY_TOLERANCE_MILLIS,
+                cycleStart,
+            ),
+        )
+        val tooEarly = cycleStart - ReminderDelivery.EARLY_DELIVERY_TOLERANCE_MILLIS - 1L
+        assertEquals(tooEarly, ReminderDelivery.effectiveDeliveryTime(tooEarly, cycleStart))
+        assertEquals(cycleStart + 5_000L, ReminderDelivery.effectiveDeliveryTime(cycleStart + 5_000L, cycleStart))
+        assertEquals(cycleStart - 5_000L, ReminderDelivery.effectiveDeliveryTime(cycleStart - 5_000L, null))
+        assertEquals(cycleStart - 5_000L, ReminderDelivery.effectiveDeliveryTime(cycleStart - 5_000L, 0L))
+
+        val effectiveNow = ReminderDelivery.effectiveDeliveryTime(cycleStart - 1_000L, cycleStart)
+        val nextRegular = ReminderDelivery.afterDelivery(request, effectiveNow, repeatNow = false)!!
+        val nextRepeat = ReminderDelivery.afterDelivery(request, effectiveNow, repeatNow = true)!!
+        assertTrue(nextRegular.triggerAtEpochMillis > cycleStart)
+        assertEquals(cycleStart + 15 * 60_000L, nextRepeat.triggerAtEpochMillis)
     }
 }
