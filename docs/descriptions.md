@@ -2609,3 +2609,48 @@ Inputs: `state`, `nowEpochMillis`. Dependencies: Core `validationIssues` and `ha
 
 ## `resource_owners`, `check_file`, `RESOURCE_OWNERS` — scripts/check-feature-boundaries.py
 Map feature-owned value resource files to owners; check one Kotlin file in main, test or androidTest for forbidden owner imports, feature-resource use, root use of feature internals and feature theme bypasses. Root-package tests are system tests and may cross features.
+
+## `TaskDurationSelector` — app/src/main/java/com/taskchain/features/authoring/ui/RoutineDurationPicker.kt
+Use this composable function inside the routine builder task accordion to present the formatted time (click to open picker) or "Manual", alongside a timed chip that switches between timed and manual modes.
+Inputs: `durationSeconds: Long?`, `hasSubtasks: Boolean`, `subtaskCount: Int`, `onOpenPicker: () -> Unit`, `onToggleTimed: () -> Unit`, `modifier: Modifier`.
+Dependencies: `CyberCard`, `CyberBadge`, `TaskChainDesignSystem`, `routineDurationParts`.
+
+## `RoutineDurationPickerDialog` — app/src/main/java/com/taskchain/features/authoring/ui/RoutineDurationPicker.kt
+Use this composable dialog to configure a task's duration using custom cyberpunk-styled 3D cylindrical drum number pickers with snapping, scaled text, reduced glow, and Cancel / Set actions.
+Inputs: `initialSeconds: Long?`, `onDismiss: () -> Unit`, `onConfirm: (Long?) -> Unit`.
+Dependencies: `CyberModal`, `CyberButton`, `CyberNumberPicker`, `DurationValue`, `taskTimerFromPicker`, `TaskChainDesignSystem`.
+
+## `DurationPickerTest` — app/src/test/java/com/taskchain/features/authoring/ui/DurationPickerTest.kt
+Tests boundary values and duration conversion logic between minutes/seconds and total seconds for the routine builder duration picker.
+Inputs: none.
+Dependencies: `DurationValue`, `taskTimerFromPicker`, `routineDurationParts`.
+
+## `DurationValue` — app/src/main/java/com/taskchain/features/authoring/ui/DurationValue.kt
+Encapsulates duration arithmetic, delta operations, roll-over, presets, and validation logic away from presentation components.
+Inputs: `minutes: Int`, `seconds: Int`, `isTimed: Boolean`.
+Dependencies: `taskTimerFromPicker`, `DEFAULT_TASK_TIMER_SECONDS`, `TASK_TIMER_MAX_MINUTES`, `SECONDS_PER_MINUTE`.
+
+## `ScheduleTimeConverter` — app/src/main/java/com/taskchain/features/authoring/ui/RoutineScheduleTimePicker.kt
+Converts between 24-hour routine schedule time and 12-hour format with an AM/PM flag.
+Inputs: `hour24: Int` or `hour12: Int, isPm: Boolean`.
+Dependencies: none.
+
+## `AmPmSwitchIcon` — app/src/main/java/com/taskchain/features/authoring/ui/RoutineScheduleTimePicker.kt
+Composable cyberpunk button with sun/moon vector icons and an AM/PM label that toggles period when clicked.
+Inputs: `isPm: Boolean`, `onToggle: () -> Unit`, `modifier: Modifier`.
+Dependencies: `CyberIcon`, `TaskChainDesignSystem`, `pressAction`.
+
+## `ScheduleTimeSelector` — app/src/main/java/com/taskchain/features/authoring/ui/RoutineScheduleTimePicker.kt
+Composable card for repeating schedule time in routine builder showing formatted time digits (click to open picker) and the interactive AM/PM switch icon.
+Inputs: `hour: Int`, `minute: Int`, `onOpenPicker: () -> Unit`, `onToggleAmPm: () -> Unit`, `modifier: Modifier`.
+Dependencies: `CyberCard`, `TaskChainDesignSystem`, `ScheduleTimeConverter`, `AmPmSwitchIcon`, `pressAction`.
+
+## `RoutineScheduleTimePickerDialog` — app/src/main/java/com/taskchain/features/authoring/ui/RoutineScheduleTimePicker.kt
+Modal dialog using cyberpunk 3D cylindrical drum number pickers for hours (1..12) and minutes (00..59), along with an interactive AM/PM switch icon and Cancel / Set buttons.
+Inputs: `initialHour: Int`, `initialMinute: Int`, `onDismiss: () -> Unit`, `onConfirm: (hour: Int, minute: Int) -> Unit`.
+Dependencies: `CyberModal`, `CyberButton`, `CyberNumberPicker`, `AmPmSwitchIcon`, `ScheduleTimeConverter`, `TaskChainDesignSystem`.
+
+## `ScheduleTimePickerTest` — app/src/test/java/com/taskchain/features/authoring/ui/ScheduleTimePickerTest.kt
+Tests 12/24-hour roundtrip conversions and boundary cases for repeating schedule time picking.
+Inputs: none.
+Dependencies: `ScheduleTimeConverter`.
