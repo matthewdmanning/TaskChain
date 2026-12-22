@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -50,7 +51,7 @@ internal fun SettingsRoute(
         verticalArrangement = Arrangement.spacedBy(spacing.medium),
     ) {
         item {
-            Text(stringResource(R.string.theme), style = TaskChainDesignSystem.TextStyles.heading)
+            Text(stringResource(R.string.theme), style = TaskChainDesignSystem.TextStyles.heading, modifier = Modifier.fillMaxWidth())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.small), verticalArrangement = Arrangement.spacedBy(spacing.small)) {
                 ThemeCatalog.options(context).forEach { option ->
                     if (state.selectedTheme == option.id) {
@@ -62,8 +63,8 @@ internal fun SettingsRoute(
             }
         }
         item {
-            Text(stringResource(R.string.ui_component_style), style = TaskChainDesignSystem.TextStyles.title)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.small)) {
+            Text(stringResource(R.string.ui_component_style), style = TaskChainDesignSystem.TextStyles.title, modifier = Modifier.fillMaxWidth())
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.small), verticalArrangement = Arrangement.spacedBy(spacing.small)) {
                 UiProvider.entries.forEach { provider ->
                     ui.button(
                         { viewModel.setUiProvider(provider.id) },
@@ -93,13 +94,13 @@ internal fun SettingsRoute(
             )
         }
         item {
-            Text(stringResource(R.string.punch_vibration_intensity), style = TaskChainDesignSystem.TextStyles.title)
+            Text(stringResource(R.string.punch_vibration_intensity), style = TaskChainDesignSystem.TextStyles.title, modifier = Modifier.fillMaxWidth())
             androidx.compose.material3.Slider(value = state.vibrationIntensity,
                 onValueChange = viewModel::setVibrationIntensity, valueRange = 0f..1f, steps = 3)
         }
         item { additionalSettings() }
         item {
-            Text(stringResource(R.string.settings_default_sounds), style = TaskChainDesignSystem.TextStyles.title)
+            Text(stringResource(R.string.settings_default_sounds), style = TaskChainDesignSystem.TextStyles.title, modifier = Modifier.fillMaxWidth())
         }
         items(SoundToken.entries) { token ->
             SoundPickerRow(
