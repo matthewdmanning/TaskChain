@@ -22,9 +22,11 @@ import com.taskchain.core.ui.navigationBackPreview
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,7 +51,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -73,6 +74,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
@@ -116,6 +118,8 @@ import com.taskchain.core.ui.LabeledSwitchRow
 import com.taskchain.core.designsystem.OutlinedButton
 import com.taskchain.core.designsystem.TextButton
 import com.taskchain.core.ui.SoundPickerRow
+import com.taskchain.core.ui.bringIntoViewOnFocus
+import com.taskchain.core.ui.shouldStackAdaptiveRow
 
 @Composable
 internal fun RoutineBuilderRoute(
@@ -163,7 +167,7 @@ internal fun RoutineBuilderRoute(
     ) { innerPadding ->
     Box(
         modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)
-            .imePadding().background(TaskChainDesignSystem.Colors.background),
+            .background(TaskChainDesignSystem.Colors.background),
         contentAlignment = Alignment.TopCenter,
     ) {
     LazyColumn(
@@ -191,9 +195,11 @@ internal fun RoutineBuilderRoute(
                             value = state.title,
                             onValueChange = viewModel::setTitle,
                             isError = isError,
-                            modifier = Modifier.fieldError(
-                                stringResource(R.string.validation_routine_name_required).takeIf { isError },
-                            ),
+                            modifier = Modifier
+                                .bringIntoViewOnFocus()
+                                .fieldError(
+                                    stringResource(R.string.validation_routine_name_required).takeIf { isError },
+                                ),
                         )
                     }
                     com.example.cyberpunkandroid.components.CyberField(
@@ -203,6 +209,7 @@ internal fun RoutineBuilderRoute(
                             value = state.description,
                             onValueChange = viewModel::setDescription,
                             isError = isError,
+                            modifier = Modifier.bringIntoViewOnFocus(),
                         )
                     }
                 }
@@ -278,13 +285,9 @@ internal fun RoutineBuilderRoute(
                         else -> TaskChainDesignSystem.Colors.border
                     }, TaskChainDesignSystem.Shapes.compactPanel),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = TaskChainDesignSystem.Sizes.touchTarget)
-                        .padding(TaskChainDesignSystem.Space.smallMedium)
-                        .semantics { stateDescription = expansionState }
-                        .toggleable(value = expanded, role = Role.Button, onValueChange = changeExpansion),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                val fontScale = LocalDensity.current.fontScale
+                val editingName = expanded && state.editingNameTaskId == task.id
+                val dragHandle: @Composable () -> Unit = {
                     CyberIcon(
                         iconRes = CyberIcons.Drag,
                         contentDescription = stringResource(R.string.authoring_drag_handle),
@@ -308,51 +311,85 @@ internal fun RoutineBuilderRoute(
                                 )
                             },
                     )
-                    Box(Modifier.weight(1f)) {
-                    if (expanded && state.editingNameTaskId == task.id) {
-                        val nameError = stringResource(R.string.validation_task_name_required)
-                            .takeIf { BuilderValidationError.TASK_NAME_REQUIRED in state.taskErrorsFor(index) }
-                        com.example.cyberpunkandroid.components.CyberTextField(
-                            value = state.pendingTaskTitle,
-                            placeholder = stringResource(R.string.task_name_required_placeholder),
-                            isError = nameError != null,
-                            modifier = Modifier.fieldError(nameError),
-                            onValueChange = viewModel::setPendingTaskTitle,
+                }
+                val taskNameField: @Composable () -> Unit = {
+                    val nameError = stringResource(R.string.validation_task_name_required)
+                        .takeIf { BuilderValidationError.TASK_NAME_REQUIRED in state.taskErrorsFor(index) }
+                    com.example.cyberpunkandroid.components.CyberTextField(
+                        value = state.pendingTaskTitle,
+                        placeholder = stringResource(R.string.task_name_required_placeholder),
+                        isError = nameError != null,
+                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus().fieldError(nameError),
+                        onValueChange = viewModel::setPendingTaskTitle,
+                    )
+                }
+                val collapseButton: @Composable () -> Unit = {
+                    IconButton(onClick = { changeExpansion(false) }) {
+                        CyberIcon(
+                            iconRes = R.drawable.ic_task_collapse,
+                            contentDescription = stringResource(R.string.authoring_collapse_task),
+                            tint = TaskChainDesignSystem.Colors.primary,
+                            size = TaskChainDesignSystem.Sizes.iconLarge,
                         )
+                    }
+                }
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = TaskChainDesignSystem.Sizes.touchTarget)
+                        .padding(TaskChainDesignSystem.Space.smallMedium)
+                        .semantics { stateDescription = expansionState }
+                        .toggleable(value = expanded, role = Role.Button, onValueChange = changeExpansion),
+                ) {
+                    if (editingName && shouldStackAdaptiveRow(maxWidth, fontScale)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(TaskChainDesignSystem.Space.small),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                dragHandle()
+                                Spacer(Modifier.weight(1f))
+                                collapseButton()
+                            }
+                            taskNameField()
+                        }
                     } else {
-                        Text(
-                            text = task.title.ifBlank { stringResource(R.string.task_name) },
-                            style = TaskChainDesignSystem.TextStyles.body,
-                            color = if (task.title.isBlank()) TaskChainDesignSystem.Colors.textSecondary else TaskChainDesignSystem.Colors.textPrimary,
-                            modifier = if (expanded) {
-                                Modifier.wrapContentWidth().clickable { viewModel.startTaskNameEdit(task.id) }
-                            } else {
-                                Modifier
-                            },
-                        )
-                    }
-                    }
-                    if (!expanded && taskErrors.isNotEmpty()) {
-                        BuilderErrorText(stringResource(R.string.validation_task_has_errors))
-                    } else if (!expanded) task.durationSeconds?.let { seconds ->
-                        val duration = routineDurationParts(seconds)
-                        Text(
-                            stringResource(
-                                R.string.authoring_duration_compact,
-                                duration.first,
-                                duration.second,
-                            ),
-                            color = TaskChainDesignSystem.Colors.textSecondary,
-                        )
-                    }
-                    if (expanded) {
-                        IconButton(onClick = { changeExpansion(false) }) {
-                            CyberIcon(
-                                iconRes = R.drawable.ic_task_collapse,
-                                contentDescription = stringResource(R.string.authoring_collapse_task),
-                                tint = TaskChainDesignSystem.Colors.primary,
-                                size = TaskChainDesignSystem.Sizes.iconLarge,
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            dragHandle()
+                            Box(Modifier.weight(1f)) {
+                                if (editingName) {
+                                    taskNameField()
+                                } else {
+                                    Text(
+                                        text = task.title.ifBlank { stringResource(R.string.task_name) },
+                                        style = TaskChainDesignSystem.TextStyles.body,
+                                        color = if (task.title.isBlank()) TaskChainDesignSystem.Colors.textSecondary else TaskChainDesignSystem.Colors.textPrimary,
+                                        modifier = if (expanded) {
+                                            Modifier.wrapContentWidth().clickable { viewModel.startTaskNameEdit(task.id) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                }
+                            }
+                            if (!expanded && taskErrors.isNotEmpty()) {
+                                BuilderErrorText(stringResource(R.string.validation_task_has_errors))
+                            } else if (!expanded) task.durationSeconds?.let { seconds ->
+                                val duration = routineDurationParts(seconds)
+                                Text(
+                                    stringResource(
+                                        R.string.authoring_duration_compact,
+                                        duration.first,
+                                        duration.second,
+                                    ),
+                                    color = TaskChainDesignSystem.Colors.textSecondary,
+                                )
+                            }
+                            if (expanded) collapseButton()
                         }
                     }
                 }
@@ -453,28 +490,47 @@ internal fun RoutineBuilderRoute(
             if (BuilderValidationError.SAVE_FAILED in state.validationErrors) {
                 BuilderErrorText(stringResource(R.string.validation_save_failed))
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = spacing.small),
-                horizontalArrangement = Arrangement.spacedBy(spacing.small),
-            ) {
-                OutlinedButton(
-                    onClick = requestClose,
-                    modifier = Modifier.weight(1f).heightIn(min = TaskChainDesignSystem.Sizes.touchTarget),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TaskChainDesignSystem.Colors.warning),
-                ) {
-                    Text(stringResource(R.string.discard))
-                }
-                CyberButton(
-                    onClick = viewModel::save,
-                    enabled = !state.isSaving,
-                    modifier = Modifier.weight(1f).heightIn(min = TaskChainDesignSystem.Sizes.touchTarget),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.small),
-                        verticalAlignment = Alignment.CenterVertically,
+            val fontScale = LocalDensity.current.fontScale
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = spacing.small)) {
+                val discardButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                    OutlinedButton(
+                        onClick = requestClose,
+                        modifier = buttonModifier.heightIn(min = TaskChainDesignSystem.Sizes.touchTarget),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TaskChainDesignSystem.Colors.warning),
                     ) {
-                        CyberIcon(iconRes = CyberIcons.Save, contentDescription = null, size = spacing.medium)
-                        Text(stringResource(if (state.isSaving) R.string.saving else R.string.save))
+                        Text(stringResource(R.string.discard))
+                    }
+                }
+                val saveButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+                    CyberButton(
+                        onClick = viewModel::save,
+                        enabled = !state.isSaving,
+                        modifier = buttonModifier.heightIn(min = TaskChainDesignSystem.Sizes.touchTarget),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(spacing.small),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CyberIcon(iconRes = CyberIcons.Save, contentDescription = null, size = spacing.medium)
+                            Text(stringResource(if (state.isSaving) R.string.saving else R.string.save))
+                        }
+                    }
+                }
+                if (shouldStackAdaptiveRow(maxWidth, fontScale)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(spacing.small),
+                    ) {
+                        discardButton(Modifier.fillMaxWidth())
+                        saveButton(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.small),
+                    ) {
+                        discardButton(Modifier.weight(1f))
+                        saveButton(Modifier.weight(1f))
                     }
                 }
             }

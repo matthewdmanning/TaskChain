@@ -2689,3 +2689,38 @@ Dependencies: none.
 Use this function when rearming a delivered alarm so slightly early deliveries advance past the current cycle start instead of rescheduling the same occurrence.
 Inputs: `nowEpochMillis: Long`, `cycleStartEpochMillis: Long?`.
 Dependencies: `EARLY_DELIVERY_TOLERANCE_MILLIS`.
+
+## `ADAPTIVE_ROW_MIN_WIDTH` — app/src/main/java/com/taskchain/core/ui/AdaptiveField.kt
+Default minimum container width before adaptive rows stack vertically.
+Inputs: none.
+Dependencies: none.
+
+## `ADAPTIVE_ROW_MAX_FONT_SCALE` — app/src/main/java/com/taskchain/core/ui/AdaptiveField.kt
+Default maximum font scale before adaptive rows stack vertically.
+Inputs: none.
+Dependencies: none.
+
+## `ADAPTIVE_SWITCH_MIN_WIDTH` — app/src/main/java/com/taskchain/core/ui/AdaptiveField.kt
+Minimum container width before compact toggle rows stack label above switch.
+Inputs: none.
+Dependencies: none.
+
+## `ADAPTIVE_SWITCH_MAX_FONT_SCALE` — app/src/main/java/com/taskchain/core/ui/AdaptiveField.kt
+Maximum font scale before compact toggle rows stack label above switch.
+Inputs: none.
+Dependencies: none.
+
+## `shouldStackAdaptiveRow` — app/src/main/java/com/taskchain/core/ui/AdaptiveField.kt
+Decides whether a horizontal label/control or multi-field row should reflow into a vertical stack.
+Inputs: `maxWidth: Dp`, `fontScale: Float`, `minWideWidth: Dp`, `maxRowFontScale: Float`.
+Dependencies: `ADAPTIVE_ROW_MIN_WIDTH`, `ADAPTIVE_ROW_MAX_FONT_SCALE`.
+
+## `bringIntoViewOnFocus` — app/src/main/java/com/taskchain/core/ui/AdaptiveField.kt
+Keeps a focused text field scrolled into view both when focus arrives and as the IME resizes the window.
+Inputs: none (Compose `Modifier` extension).
+Dependencies: `BringIntoViewRequester`, `WindowInsets.ime`, `LocalDensity`.
+
+## `AdaptiveFieldTest` — app/src/test/java/com/taskchain/core/ui/AdaptiveFieldTest.kt
+Verifies breakpoint rules for stacking adaptive form and settings rows.
+Inputs: none.
+Dependencies: `shouldStackAdaptiveRow`, `ADAPTIVE_SWITCH_MIN_WIDTH`, `ADAPTIVE_SWITCH_MAX_FONT_SCALE`.
